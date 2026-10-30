@@ -14,10 +14,8 @@ fail() {
   echo "Install stopped: $1" >&2
   exit 1
 }
-# Anything not caught below still ends with one plain line.
 trap 'fail "something unexpected went wrong. Nothing more was changed. Try again, or report it on github.com/musical-pianist/coe5se-installer."' ERR
 
-# Each Steam library holds the game if it has the game's app manifest.
 findGameDir() {
   local libraries=("$STEAM_DIR")
   local line library manifest installDir
@@ -44,7 +42,6 @@ if [[ -z "$GAME_DIR" ]]; then
 fi
 [[ -f "$GAME_DIR/coe5_mac" ]] || fail "no coe5_mac in $GAME_DIR"
 
-# Only this game folder's copy counts as running.
 # shellcheck disable=SC2009
 if ps -axo comm= | grep -Fx "$GAME_DIR/coe5_mac" >/dev/null; then
   fail "Conquest of Elysium 5 is running. Quit the game, then paste the command again."
@@ -52,12 +49,10 @@ fi
 
 OPTIONS=("Script Extender and all mods" "Script Extender only" "Mods only")
 
-# An arrow-key menu read from /dev/tty; sets CHOICE to 1, 2 or 3.
 pickChoice() {
   local selected=0 key rest i on="" off=""
   exec 3</dev/tty 2>/dev/null || fail "this needs a terminal to ask what to install. Paste the command into Terminal."
   if [[ -z "${NO_COLOR:-}" && "${TERM:-}" != dumb ]]; then on=$'\033[1;36m'; off=$'\033[0m'; fi
-  # Keys pressed while the menu redraws are never echoed; the terminal is put back however the script ends.
   local saved
   saved=$(stty -g <&3)
   stty -echo <&3
@@ -119,7 +114,6 @@ if [[ -n "$WITH_CORE" ]]; then
   unzip -q "$WORK_DIR/coe5se.zip" -d "$WORK_DIR/coe5se" || fail "the download was damaged. Try again."
   [[ -f "$WORK_DIR/coe5se/CoE5SE/coe5se.dylib" ]] || fail "the download has no coe5se.dylib. Try again later."
 fi
-# CoE5SE's zip holds its CoE5SE folder; the suite's archive holds one folder with every Jazzy mod in it.
 SUITE_DIR=""
 if [[ ${#MODS[@]} -gt 0 ]]; then
   curl -fsL -o "$WORK_DIR/suite.zip" "$ARCHIVE_URL" || fail "the download failed. Check your internet connection and try again."
@@ -135,10 +129,8 @@ done
 
 mkdir -p "$MODS_DIR" 2>/dev/null || fail "couldn't create the mods folder $MODS_DIR."
 for mod in "${INSTALL[@]}"; do
-  # Copy next to the old folder first, so a failed copy leaves the old one in place.
   rm -rf -- "$MODS_DIR/.$mod.installing"
   cp -R "$(sourceOf "$mod")" "$MODS_DIR/.$mod.installing" 2>/dev/null || fail "couldn't copy $mod into $MODS_DIR. Is the disk full?"
-  # Each folder's README.md is for the repo's page; the game never reads it.
   rm -f -- "$MODS_DIR/.$mod.installing/README.md"
   rm -rf -- "${MODS_DIR:?}/$mod" 2>/dev/null || fail "couldn't replace the old $mod folder in $MODS_DIR."
   mv "$MODS_DIR/.$mod.installing" "$MODS_DIR/$mod" || fail "couldn't replace the old $mod folder in $MODS_DIR."
@@ -152,7 +144,6 @@ if [[ -n "$WITH_CORE" ]]; then
   echo "Installed coe5se.dylib in $GAME_DIR"
 fi
 
-# The ending: what was installed is done; the steps left are numbered, the last one the player's.
 green="" reset=""
 if [[ -t 1 && -z "${NO_COLOR:-}" && "${TERM:-}" != dumb ]]; then green=$'\033[1;32m'; reset=$'\033[0m'; fi
 echo

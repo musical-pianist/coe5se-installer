@@ -10,7 +10,6 @@
   $appId = '1606340'
   $allMods = @('JazzyGamePresets', 'JazzyHotkeys', 'JazzyRestart', 'JazzyUITweaks', 'JazzyCheats')
 
-  # Each Steam library holds the game if it has the game's app manifest.
   function Find-GameDir {
     $steam = Get-ItemProperty -Path 'HKCU:\Software\Valve\Steam' -Name SteamPath -ErrorAction SilentlyContinue
     if (-not $steam) { return $null }
@@ -32,7 +31,6 @@
     return $null
   }
 
-  # An arrow-key menu, or a typed number without a console; returns '1', '2' or '3'.
   function Select-Choice {
     $options = @('Script Extender and all mods', 'Script Extender only', 'Mods only')
     Write-Host 'What do you want to install?'
@@ -72,7 +70,6 @@
         [Console]::SetCursorPosition(0, $top + $i)
         if ($i -eq $selected) { Write-Host ("> " + $options[$i]).PadRight($width) -NoNewline } else { Write-Host ("  " + $options[$i]).PadRight($width) -NoNewline }
       }
-      # The hint line goes; what the script prints next starts there.
       [Console]::SetCursorPosition(0, $top + 4)
       Write-Host (' ' * $width) -NoNewline
       [Console]::SetCursorPosition(0, $top + 4)
@@ -121,7 +118,6 @@
     } catch {
       throw 'the download was damaged. Try again.'
     }
-    # CoE5SE's zip holds its CoE5SE folder; the suite's archive holds one folder with every Jazzy mod in it.
     $sources = [ordered]@{}
     if ($withCore) { $sources['CoE5SE'] = Join-Path $workDir 'coe5se\CoE5SE' }
     if ($mods.Count) {
@@ -138,14 +134,12 @@
 
     try { New-Item -ItemType Directory -Path $modsDir -Force | Out-Null } catch { throw "couldn't create the mods folder $modsDir." }
     foreach ($mod in $sources.Keys) {
-      # Copy next to the old folder first, so a failed copy leaves the old one in place.
       $target = Join-Path $modsDir $mod
       $staging = Join-Path $modsDir ".$mod.installing"
       try {
         if (Test-Path $staging) { Remove-Item -Recurse -Force $staging }
         Copy-Item -Recurse $sources[$mod] $staging
       } catch { throw "couldn't copy $mod into $modsDir. Is the disk full?" }
-      # Each folder's README.md is for the repo's page; the game never reads it.
       Remove-Item (Join-Path $staging 'README.md') -Force -ErrorAction SilentlyContinue
       try {
         if (Test-Path $target) { Remove-Item -Recurse -Force $target }
@@ -163,14 +157,12 @@
       Write-Host "Installed glu32.dll in $gameDir"
     }
 
-    # The ending: what was installed is done; the steps left are numbered, the last one the player's.
     Write-Host ''
     if ($env:NO_COLOR) { Write-Host 'Install finished!' } else { Write-Host 'Install finished!' -ForegroundColor Green }
     Write-Host ''
     if ($withCore) { Write-Host '1. Start the game. The first time, CoE5SE turns itself on and tells you so.' } else { Write-Host '1. Start the game.' }
     if ($mods.Count) { Write-Host '2. Turn on the mods you want on the Mods screen.' }
   } catch {
-    # Every message thrown above is a plain sentence; anything else is unexpected.
     $message = $_.Exception.Message
     if ($_.FullyQualifiedErrorId -ne $message) {
       $message = 'something unexpected went wrong. Nothing more was changed. Try again, or report it on github.com/musical-pianist/coe5se-installer.'
