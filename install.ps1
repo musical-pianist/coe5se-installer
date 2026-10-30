@@ -1,11 +1,4 @@
-# Installs CoE5SE (its latest release, from github.com/musical-pianist/coe5se), the Jazzy mods
-# (the main branch of github.com/musical-pianist/coe5se-mods-suite), or both, on Windows. It asks which.
-# Run it in PowerShell with:
-#   irm https://raw.githubusercontent.com/musical-pianist/coe5se-installer/main/install.ps1 | iex
-# It puts each mod folder in %APPDATA%\coe5\mods (replacing an older copy) and, with CoE5SE,
-# glu32.dll in the game folder, next to CoE5.exe. It changes nothing else.
-# $env:COE5_INSTALL_CHOICE = 1, 2 or 3 answers the question without asking (tests).
-# Everything runs in one script block, so an error never closes the window.
+# Installs CoE5SE, the Jazzy mods, or both on Windows: mod folders in %APPDATA%\coe5\mods, glu32.dll next to CoE5.exe, nothing else.
 & {
   $ErrorActionPreference = 'Stop'
   $ProgressPreference = 'SilentlyContinue'
@@ -39,8 +32,7 @@
     return $null
   }
 
-  # An arrow-key menu; 1, 2 or 3 picks directly. Without a console to read keys from (input redirected),
-  # it asks for the number instead. Returns '1', '2' or '3'.
+  # An arrow-key menu, or a typed number without a console; returns '1', '2' or '3'.
   function Select-Choice {
     $options = @('Script Extender and all mods', 'Script Extender only', 'Mods only')
     Write-Host 'What do you want to install?'

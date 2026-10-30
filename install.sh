@@ -1,11 +1,5 @@
 #!/bin/bash
-# Installs CoE5SE (its latest release, from github.com/musical-pianist/coe5se), the Jazzy mods
-# (the main branch of github.com/musical-pianist/coe5se-mods-suite), or both, on a Mac. It asks which.
-# Run it with:
-#   curl -fsSL https://raw.githubusercontent.com/musical-pianist/coe5se-installer/main/install.sh | bash
-# It puts each mod folder in ~/.coe5/mods (replacing an older copy) and, with CoE5SE,
-# coe5se.dylib in the game folder, next to coe5_mac. It changes nothing else.
-# COE5_INSTALL_CHOICE=1, 2 or 3 answers the question without asking (tests, scripts).
+# Installs CoE5SE, the Jazzy mods, or both on a Mac: mod folders in ~/.coe5/mods, coe5se.dylib next to coe5_mac, nothing else.
 set -euo pipefail
 
 ARCHIVE_URL="${COE5_SUITE_ZIP_URL:-https://github.com/musical-pianist/coe5se-mods-suite/archive/refs/heads/main.zip}"
@@ -50,7 +44,7 @@ if [[ -z "$GAME_DIR" ]]; then
 fi
 [[ -f "$GAME_DIR/coe5_mac" ]] || fail "no coe5_mac in $GAME_DIR"
 
-# ps's comm is the executable's path, so only this game folder's copy matches; pgrep -x would match any copy.
+# Only this game folder's copy counts as running.
 # shellcheck disable=SC2009
 if ps -axo comm= | grep -Fx "$GAME_DIR/coe5_mac" >/dev/null; then
   fail "Conquest of Elysium 5 is running. Quit the game, then paste the command again."
@@ -58,8 +52,7 @@ fi
 
 OPTIONS=("Script Extender and all mods" "Script Extender only" "Mods only")
 
-# An arrow-key menu on the terminal. The script itself arrives on standard input (curl | bash), so the keys
-# are read from /dev/tty. 1, 2 or 3 picks directly. It sets CHOICE to 1, 2 or 3.
+# An arrow-key menu read from /dev/tty; sets CHOICE to 1, 2 or 3.
 pickChoice() {
   local selected=0 key rest i on="" off=""
   exec 3</dev/tty 2>/dev/null || fail "this needs a terminal to ask what to install. Paste the command into Terminal."
