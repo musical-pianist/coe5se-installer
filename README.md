@@ -8,3 +8,5 @@ Other Repos:
 [CoE5SE](https://github.com/musical-pianist/coe5se)
 
 [Jazzy mods](https://github.com/musical-pianist/coe5se-mods-suite)
+
+[Mod tools](https://github.com/musical-pianist/coe5se-modding-tools)

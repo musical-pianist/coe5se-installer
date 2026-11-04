@@ -3,11 +3,13 @@
 set -euo pipefail
 
 ARCHIVE_URL="${COE5_SUITE_ZIP_URL:-https://github.com/musical-pianist/coe5se-mods-suite/archive/refs/heads/main.zip}"
+TOOLS_ARCHIVE_URL="${COE5_TOOLS_ZIP_URL:-https://github.com/musical-pianist/coe5se-modding-tools/archive/refs/heads/main.zip}"
 LATEST_URL="https://api.github.com/repos/musical-pianist/coe5se/releases/latest"
 MODS_DIR="${COE5_MODS_DIR:-$HOME/.coe5/mods}"
 STEAM_DIR="$HOME/Library/Application Support/Steam"
 APP_ID=1606340
-ALL_MODS=(JazzyGamePresets JazzyHotkeys JazzyRestart JazzyUITweaks JazzyCheats)
+ALL_MODS=(JazzyGamePresets JazzyHotkeys JazzyRestart JazzyUITweaks)
+MOD_TOOLS=(JazzyCheats JazzyAIObserver)
 LAUNCH_OPTIONS='/usr/bin/env DYLD_INSERT_LIBRARIES=coe5se.dylib %command%'
 
 fail() {
@@ -47,10 +49,11 @@ if ps -axo comm= | grep -Fx "$GAME_DIR/coe5_mac" >/dev/null; then
   fail "Conquest of Elysium 5 is running. Quit the game, then paste the command again."
 fi
 
-OPTIONS=("Script Extender and all mods" "Script Extender only" "Mods only")
+OPTIONS=("Script Extender and all mods" "Script Extender only" "Mods only" "Script Extender and all mods and mod tools")
 
 pickChoice() {
   local selected=0 key rest i on="" off=""
+  local last=$((${#OPTIONS[@]} - 1)) up=$((${#OPTIONS[@]} + 1))
   exec 3</dev/tty 2>/dev/null || fail "this needs a terminal to ask what to install. Paste the command into Terminal."
   if [[ -z "${NO_COLOR:-}" && "${TERM:-}" != dumb ]]; then on=$'\033[1;36m'; off=$'\033[0m'; fi
   local saved
@@ -61,7 +64,7 @@ pickChoice() {
   echo "What do you want to install?"
   echo
   while true; do
-    for i in 0 1 2; do
+    for i in "${!OPTIONS[@]}"; do
       if [[ $i -eq $selected ]]; then printf '\r\033[K%s> %s%s\n' "$on" "${OPTIONS[$i]}" "$off"
       else printf '\r\033[K  %s\n' "${OPTIONS[$i]}"; fi
     done
@@ -70,14 +73,14 @@ pickChoice() {
     case "$key" in
       $'\033') IFS= read -rsn2 -t 1 rest <&3 || rest=""
                [[ "$rest" = "[A" && $selected -gt 0 ]] && selected=$((selected - 1))
-               [[ "$rest" = "[B" && $selected -lt 2 ]] && selected=$((selected + 1)) ;;
-      [123]) selected=$((key - 1)); break ;;
+               [[ "$rest" = "[B" && $selected -lt $last ]] && selected=$((selected + 1)) ;;
+      [1234]) selected=$((key - 1)); break ;;
       "") break ;;
     esac
-    printf '\r\033[4A'
+    printf '\r\033[%dA' "$up"
   done
-  printf '\r\033[4A'
-  for i in 0 1 2; do
+  printf '\r\033[%dA' "$up"
+  for i in "${!OPTIONS[@]}"; do
     if [[ $i -eq $selected ]]; then printf '\r\033[K%s> %s%s\n' "$on" "${OPTIONS[$i]}" "$off"; else printf '\r\033[K  %s\n' "${OPTIONS[$i]}"; fi
   done
   printf '\r\033[K\n\r\033[K\033[?25h'
@@ -88,14 +91,15 @@ pickChoice() {
 
 CHOICE="${COE5_INSTALL_CHOICE:-}"
 case "$CHOICE" in
-  1|2|3) ;;
+  1|2|3|4) ;;
   "") pickChoice ;;
-  *) fail "COE5_INSTALL_CHOICE must be 1, 2 or 3." ;;
+  *) fail "COE5_INSTALL_CHOICE must be 1, 2, 3 or 4." ;;
 esac
 WITH_CORE=yes
 MODS=("${ALL_MODS[@]}")
 [[ "$CHOICE" = 2 ]] && MODS=()
 [[ "$CHOICE" = 3 ]] && WITH_CORE=""
+[[ "$CHOICE" = 4 ]] && MODS+=("${MOD_TOOLS[@]}")
 INSTALL=()
 [[ -n "$WITH_CORE" ]] && INSTALL+=(CoE5SE)
 INSTALL+=(${MODS[@]+"${MODS[@]}"})
@@ -120,8 +124,16 @@ if [[ ${#MODS[@]} -gt 0 ]]; then
   unzip -q "$WORK_DIR/suite.zip" -d "$WORK_DIR/suite" || fail "the download was damaged. Try again."
   SUITE_DIR=$(find "$WORK_DIR/suite" -mindepth 1 -maxdepth 1 -type d -print -quit)
 fi
+TOOLS_DIR=""
+if [[ "$CHOICE" = 4 ]]; then
+  curl -fsL -o "$WORK_DIR/tools.zip" "$TOOLS_ARCHIVE_URL" || fail "the download failed. Check your internet connection and try again."
+  unzip -q "$WORK_DIR/tools.zip" -d "$WORK_DIR/tools" || fail "the download was damaged. Try again."
+  TOOLS_DIR=$(find "$WORK_DIR/tools" -mindepth 1 -maxdepth 1 -type d -print -quit)
+fi
 sourceOf() {
-  if [[ "$1" = CoE5SE ]]; then echo "$WORK_DIR/coe5se/CoE5SE"; else echo "$SUITE_DIR/$1"; fi
+  if [[ "$1" = CoE5SE ]]; then echo "$WORK_DIR/coe5se/CoE5SE"
+  elif [[ " ${MOD_TOOLS[*]} " = *" $1 "* ]]; then echo "$TOOLS_DIR/$1"
+  else echo "$SUITE_DIR/$1"; fi
 }
 for mod in "${INSTALL[@]}"; do
   [[ -f "$(sourceOf "$mod")/$mod.c5m" ]] || fail "the download has no $mod folder. Try again later."

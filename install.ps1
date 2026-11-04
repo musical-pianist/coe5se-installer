@@ -5,10 +5,12 @@
   [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
   $archiveUrl = if ($env:COE5_SUITE_ZIP_URL) { $env:COE5_SUITE_ZIP_URL } else { 'https://github.com/musical-pianist/coe5se-mods-suite/archive/refs/heads/main.zip' }
+  $toolsArchiveUrl = if ($env:COE5_TOOLS_ZIP_URL) { $env:COE5_TOOLS_ZIP_URL } else { 'https://github.com/musical-pianist/coe5se-modding-tools/archive/refs/heads/main.zip' }
   $latestUrl = 'https://api.github.com/repos/musical-pianist/coe5se/releases/latest'
   $modsDir = if ($env:COE5_MODS_DIR) { $env:COE5_MODS_DIR } else { Join-Path $env:APPDATA 'coe5\mods' }
   $appId = '1606340'
-  $allMods = @('JazzyGamePresets', 'JazzyHotkeys', 'JazzyRestart', 'JazzyUITweaks', 'JazzyCheats')
+  $allMods = @('JazzyGamePresets', 'JazzyHotkeys', 'JazzyRestart', 'JazzyUITweaks')
+  $modTools = @('JazzyCheats', 'JazzyAIObserver')
 
   function Find-GameDir {
     $steam = Get-ItemProperty -Path 'HKCU:\Software\Valve\Steam' -Name SteamPath -ErrorAction SilentlyContinue
@@ -32,29 +34,29 @@
   }
 
   function Select-Choice {
-    $options = @('Script Extender and all mods', 'Script Extender only', 'Mods only')
+    $options = @('Script Extender and all mods', 'Script Extender only', 'Mods only', 'Script Extender and all mods and mod tools')
     Write-Host 'What do you want to install?'
     Write-Host ''
     if ([Console]::IsInputRedirected) {
-      for ($i = 0; $i -lt 3; $i++) { Write-Host "  $($i + 1)) $($options[$i])" }
+      for ($i = 0; $i -lt $options.Count; $i++) { Write-Host "  $($i + 1)) $($options[$i])" }
       while ($true) {
-        $answer = (Read-Host 'Type 1, 2 or 3, then press Enter').Trim()
-        if ($answer -in @('1', '2', '3')) { return $answer }
-        Write-Host "That's not 1, 2 or 3."
+        $answer = (Read-Host 'Type 1, 2, 3 or 4, then press Enter').Trim()
+        if ($answer -in @('1', '2', '3', '4')) { return $answer }
+        Write-Host "That's not 1, 2, 3 or 4."
       }
     }
     $color = -not $env:NO_COLOR
     foreach ($o in $options) { Write-Host "  $o" }
     Write-Host ''
     Write-Host 'Up and Down to move, Enter to pick, Ctrl-C to quit'
-    $top = [Console]::CursorTop - 5
+    $top = [Console]::CursorTop - ($options.Count + 2)
     $width = [Math]::Max([Console]::WindowWidth - 1, 40)
     $selected = 0
     $cursor = [Console]::CursorVisible
     try {
       [Console]::CursorVisible = $false
       while ($true) {
-        for ($i = 0; $i -lt 3; $i++) {
+        for ($i = 0; $i -lt $options.Count; $i++) {
           [Console]::SetCursorPosition(0, $top + $i)
           if ($i -eq $selected) {
             if ($color) { Write-Host ("> " + $options[$i]).PadRight($width) -ForegroundColor Cyan -NoNewline } else { Write-Host ("> " + $options[$i]).PadRight($width) -NoNewline }
@@ -62,17 +64,17 @@
         }
         $key = [Console]::ReadKey($true)
         if ($key.Key -eq 'UpArrow' -and $selected -gt 0) { $selected-- }
-        elseif ($key.Key -eq 'DownArrow' -and $selected -lt 2) { $selected++ }
+        elseif ($key.Key -eq 'DownArrow' -and $selected -lt ($options.Count - 1)) { $selected++ }
         elseif ($key.Key -eq 'Enter') { break }
-        elseif ($key.KeyChar -in @('1', '2', '3')) { $selected = [int]"$($key.KeyChar)" - 1; break }
+        elseif ($key.KeyChar -in @('1', '2', '3', '4')) { $selected = [int]"$($key.KeyChar)" - 1; break }
       }
-      for ($i = 0; $i -lt 3; $i++) {
+      for ($i = 0; $i -lt $options.Count; $i++) {
         [Console]::SetCursorPosition(0, $top + $i)
         if ($i -eq $selected) { Write-Host ("> " + $options[$i]).PadRight($width) -NoNewline } else { Write-Host ("  " + $options[$i]).PadRight($width) -NoNewline }
       }
-      [Console]::SetCursorPosition(0, $top + 4)
+      [Console]::SetCursorPosition(0, $top + $options.Count + 1)
       Write-Host (' ' * $width) -NoNewline
-      [Console]::SetCursorPosition(0, $top + 4)
+      [Console]::SetCursorPosition(0, $top + $options.Count + 1)
     } finally {
       [Console]::CursorVisible = $cursor
     }
@@ -92,9 +94,9 @@
 
     $choice = $env:COE5_INSTALL_CHOICE
     if (-not $choice) { $choice = Select-Choice }
-    if ($choice -notin @('1', '2', '3')) { throw 'COE5_INSTALL_CHOICE must be 1, 2 or 3.' }
+    if ($choice -notin @('1', '2', '3', '4')) { throw 'COE5_INSTALL_CHOICE must be 1, 2, 3 or 4.' }
     $withCore = $choice -ne '3'
-    $mods = if ($choice -eq '2') { @() } else { $allMods }
+    $mods = if ($choice -eq '2') { @() } elseif ($choice -eq '4') { $allMods + $modTools } else { $allMods }
 
     Write-Host 'Downloading...'
     New-Item -ItemType Directory -Path $workDir | Out-Null
@@ -108,6 +110,7 @@
         Invoke-WebRequest -Uri $coreUrl -OutFile (Join-Path $workDir 'coe5se.zip') -UseBasicParsing
       }
       if ($mods.Count) { Invoke-WebRequest -Uri $archiveUrl -OutFile (Join-Path $workDir 'suite.zip') -UseBasicParsing }
+      if ($choice -eq '4') { Invoke-WebRequest -Uri $toolsArchiveUrl -OutFile (Join-Path $workDir 'tools.zip') -UseBasicParsing }
     } catch {
       if ($_.Exception.Message -like "couldn't find*") { throw }
       throw 'the download failed. Check your internet connection and try again.'
@@ -115,6 +118,7 @@
     try {
       if ($withCore) { Expand-Archive -Path (Join-Path $workDir 'coe5se.zip') -DestinationPath (Join-Path $workDir 'coe5se') }
       if ($mods.Count) { Expand-Archive -Path (Join-Path $workDir 'suite.zip') -DestinationPath (Join-Path $workDir 'suite') }
+      if ($choice -eq '4') { Expand-Archive -Path (Join-Path $workDir 'tools.zip') -DestinationPath (Join-Path $workDir 'tools') }
     } catch {
       throw 'the download was damaged. Try again.'
     }
@@ -122,7 +126,8 @@
     if ($withCore) { $sources['CoE5SE'] = Join-Path $workDir 'coe5se\CoE5SE' }
     if ($mods.Count) {
       $suiteDir = (Get-ChildItem -Directory (Join-Path $workDir 'suite') | Select-Object -First 1).FullName
-      foreach ($mod in $mods) { $sources[$mod] = Join-Path $suiteDir $mod }
+      $toolsDir = if ($choice -eq '4') { (Get-ChildItem -Directory (Join-Path $workDir 'tools') | Select-Object -First 1).FullName }
+      foreach ($mod in $mods) { $sources[$mod] = Join-Path $(if ($mod -in $modTools) { $toolsDir } else { $suiteDir }) $mod }
     }
     foreach ($mod in $sources.Keys) {
       if (-not (Test-Path (Join-Path $sources[$mod] "$mod.c5m"))) { throw "the download has no $mod folder. Try again later." }
