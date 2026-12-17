@@ -5,6 +5,8 @@ set -euo pipefail
 ARCHIVE_URL="${COE5_SUITE_ZIP_URL:-https://github.com/musical-pianist/coe5se-mods-suite/archive/refs/heads/main.zip}"
 TOOLS_ARCHIVE_URL="${COE5_TOOLS_ZIP_URL:-https://github.com/musical-pianist/coe5se-modding-tools/archive/refs/heads/main.zip}"
 LATEST_URL="https://api.github.com/repos/musical-pianist/coe5se/releases/latest"
+DEV_BUILD_URL="https://api.github.com/repos/musical-pianist/coe5se/releases/tags/dev-build"
+BUILD="${1:-}"
 MODS_DIR="${COE5_MODS_DIR:-$HOME/.coe5/mods}"
 STEAM_DIR="$HOME/Library/Application Support/Steam"
 APP_ID=1606340
@@ -17,6 +19,15 @@ fail() {
   exit 1
 }
 trap 'fail "something unexpected went wrong. Nothing more was changed. Try again, or report it on github.com/musical-pianist/coe5se-installer."' ERR
+
+findCoreZip() {
+  curl -fsL "$1" | grep -o '"browser_download_url": *"[^"]*/CoE5SE-[^"]*\.zip"' | head -1 | sed 's/.*"\(https[^"]*\)"$/\1/' || true
+}
+
+zipVersion() {
+  local name="${1##*/CoE5SE-}"
+  echo "${name%.zip}"
+}
 
 findGameDir() {
   local libraries=("$STEAM_DIR")
@@ -50,6 +61,28 @@ if ps -axo comm= | grep -Fx "$GAME_DIR/coe5_mac" >/dev/null; then
 fi
 
 OPTIONS=("Script Extender and all mods" "Script Extender only" "Mods only" "Script Extender and all mods and mod tools")
+
+NEWEST_URL="" CHOICE="${COE5_INSTALL_CHOICE:-}"
+case "$BUILD" in
+  "") ;;
+  latest)
+    NEWEST_URL=$(findCoreZip "$LATEST_URL")
+    [[ -n "$NEWEST_URL" ]] || fail "couldn't find CoE5SE's latest release. Check your internet connection and try again."
+    VERSION=$(zipVersion "$NEWEST_URL")
+    CORE_LABEL="Script Extender $VERSION"
+    DEV_URL=$(findCoreZip "$DEV_BUILD_URL")
+    if [[ -n "$DEV_URL" ]]; then
+      DEV_VERSION=$(zipVersion "$DEV_URL")
+      NEWER=$(printf '%s\n' "$DEV_VERSION" "$VERSION" | sort -t. -k1,1n -k2,2n -k3,3n -k4,4n | tail -1)
+      if [[ "$DEV_VERSION" != "$VERSION" && "$NEWER" = "$DEV_VERSION" ]]; then
+        NEWEST_URL="$DEV_URL"
+        CORE_LABEL="Script Extender $DEV_VERSION (dev build)"
+      fi
+    fi
+    echo "$CORE_LABEL"
+    CHOICE=2 ;;
+  *) fail "there is no $BUILD build. The only word it takes is latest." ;;
+esac
 
 pickChoice() {
   local selected=0 key rest i on="" off=""
@@ -89,7 +122,6 @@ pickChoice() {
   CHOICE=$((selected + 1))
 }
 
-CHOICE="${COE5_INSTALL_CHOICE:-}"
 case "$CHOICE" in
   1|2|3|4) ;;
   "") pickChoice ;;
@@ -109,10 +141,8 @@ trap 'rm -rf -- "$WORK_DIR"' EXIT
 
 echo "Downloading..."
 if [[ -n "$WITH_CORE" ]]; then
-  CORE_URL="${COE5SE_ZIP_URL:-}"
-  if [[ -z "$CORE_URL" ]]; then
-    CORE_URL=$(curl -fsL "$LATEST_URL" | grep -o '"browser_download_url": *"[^"]*/CoE5SE-[^"]*\.zip"' | head -1 | sed 's/.*"\(https[^"]*\)"$/\1/') || true
-  fi
+  CORE_URL="${NEWEST_URL:-${COE5SE_ZIP_URL:-}}"
+  if [[ -z "$CORE_URL" ]]; then CORE_URL=$(findCoreZip "$LATEST_URL"); fi
   [[ -n "$CORE_URL" ]] || fail "couldn't find CoE5SE's latest release. Check your internet connection and try again."
   curl -fsL -o "$WORK_DIR/coe5se.zip" "$CORE_URL" || fail "the download failed. Check your internet connection and try again."
   unzip -q "$WORK_DIR/coe5se.zip" -d "$WORK_DIR/coe5se" || fail "the download was damaged. Try again."

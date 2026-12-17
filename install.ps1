@@ -1,5 +1,6 @@
 # Installs CoE5SE, the Jazzy mods, or both on Windows: mod folders in %APPDATA%\coe5\mods, glu32.dll next to CoE5.exe, nothing else.
 & {
+  param([string]$build)
   $ErrorActionPreference = 'Stop'
   $ProgressPreference = 'SilentlyContinue'
   [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -7,8 +8,10 @@
   $archiveUrl = if ($env:COE5_SUITE_ZIP_URL) { $env:COE5_SUITE_ZIP_URL } else { 'https://github.com/musical-pianist/coe5se-mods-suite/archive/refs/heads/main.zip' }
   $toolsArchiveUrl = if ($env:COE5_TOOLS_ZIP_URL) { $env:COE5_TOOLS_ZIP_URL } else { 'https://github.com/musical-pianist/coe5se-modding-tools/archive/refs/heads/main.zip' }
   $latestUrl = 'https://api.github.com/repos/musical-pianist/coe5se/releases/latest'
+  $devBuildUrl = 'https://api.github.com/repos/musical-pianist/coe5se/releases/tags/dev-build'
   $modsDir = if ($env:COE5_MODS_DIR) { $env:COE5_MODS_DIR } else { Join-Path $env:APPDATA 'coe5\mods' }
   $appId = '1606340'
+  $newest = $null
   $allMods = @('JazzyGamePresets', 'JazzyHotkeys', 'JazzyRestart', 'JazzyUITweaks')
   $modTools = @('JazzyCheats', 'JazzyAIObserver')
 
@@ -32,6 +35,12 @@
     }
     return $null
   }
+
+  function Find-CoreZip($releaseUrl) {
+    (Invoke-RestMethod -Uri $releaseUrl -UseBasicParsing).assets | Where-Object { $_.name -like 'CoE5SE-*.zip' } | Select-Object -First 1
+  }
+
+  function Get-ZipVersion($zip) { [version]($zip.name -replace '^CoE5SE-|\.zip$', '') }
 
   function Select-Choice {
     $options = @('Script Extender and all mods', 'Script Extender only', 'Mods only', 'Script Extender and all mods and mod tools')
@@ -92,7 +101,20 @@
     $running = Get-Process -Name CoE5 -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $gameExe }
     if ($running) { throw 'Conquest of Elysium 5 is running. Close the game, then paste the command again.' }
 
-    $choice = $env:COE5_INSTALL_CHOICE
+    if ($build -and $build -ne 'latest') { throw "there is no $build build. The only word it takes is latest." }
+    if ($build) {
+      try { $newest = Find-CoreZip $latestUrl } catch { $newest = $null }
+      if (-not $newest) { throw "couldn't find CoE5SE's latest release. Check your internet connection and try again." }
+      $coreLabel = "Script Extender $(Get-ZipVersion $newest)"
+      try { $devZip = Find-CoreZip $devBuildUrl } catch { $devZip = $null }
+      if ($devZip -and (Get-ZipVersion $devZip) -gt (Get-ZipVersion $newest)) {
+        $newest = $devZip
+        $coreLabel = "Script Extender $(Get-ZipVersion $devZip) (dev build)"
+      }
+      Write-Host $coreLabel
+    }
+
+    $choice = if ($build) { '2' } else { $env:COE5_INSTALL_CHOICE }
     if (-not $choice) { $choice = Select-Choice }
     if ($choice -notin @('1', '2', '3', '4')) { throw 'COE5_INSTALL_CHOICE must be 1, 2, 3 or 4.' }
     $withCore = $choice -ne '3'
@@ -102,10 +124,7 @@
     New-Item -ItemType Directory -Path $workDir | Out-Null
     try {
       if ($withCore) {
-        $coreUrl = if ($env:COE5SE_ZIP_URL) { $env:COE5SE_ZIP_URL } else {
-          $latest = Invoke-RestMethod -Uri $latestUrl -UseBasicParsing
-          ($latest.assets | Where-Object { $_.name -like 'CoE5SE-*.zip' } | Select-Object -First 1).browser_download_url
-        }
+        $coreUrl = if ($newest) { $newest.browser_download_url } elseif ($env:COE5SE_ZIP_URL) { $env:COE5SE_ZIP_URL } else { (Find-CoreZip $latestUrl).browser_download_url }
         if (-not $coreUrl) { throw "couldn't find CoE5SE's latest release. Check your internet connection and try again." }
         Invoke-WebRequest -Uri $coreUrl -OutFile (Join-Path $workDir 'coe5se.zip') -UseBasicParsing
       }
@@ -176,4 +195,4 @@
   } finally {
     if (Test-Path $workDir) { Remove-Item -Recurse -Force $workDir -ErrorAction SilentlyContinue }
   }
-}
+} @args
